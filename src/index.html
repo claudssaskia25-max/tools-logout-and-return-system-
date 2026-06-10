@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tool Out & Return Log</title>
+<style>
+* {margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif;}
+body {background:#f0f4f8;padding:10px;}
+.container {background:#fff;max-width:600px;margin:0 auto;padding:12px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.1);}
+h2 {font-size:16px;margin-bottom:10px;padding-bottom:4px;border-bottom:1px solid #ddd;text-align:center;}
+.form-row {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;}
+.form-group {margin-bottom:8px;}
+label {font-size:12px;margin-bottom:2px;display:block;}
+input,select,textarea {width:100%;padding:6px;border:1px solid #ccc;border-radius:3px;font-size:12px;}
+textarea {min-height:40px;resize:vertical;}
+.btn-group {display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0;}
+.btn {padding:7px;border:none;border-radius:3px;font-size:12px;cursor:pointer;}
+.btn-out {background:#3b82f6;color:#fff;}
+.btn-return {background:#10b981;color:#fff;}
+.btn-report {background:#64748b;color:#fff;}
+.btn-reset {background:#ef4444;color:#fff;width:100%;margin:4px 0;}
+.search-filter {display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:10px 0;}
+.report-container {margin-top:10px;padding:8px;background:#f8fafc;border:1px solid #ddd;border-radius:4px;display:none;}
+.checker-input {width:100%;padding:5px;margin:4px 0 6px 0;border:1px solid #ccc;border-radius:3px;font-size:11px;}
+#reportText {width:100%;height:160px;padding:6px;border:1px solid #ccc;border-radius:3px;font-family:monospace;font-size:9px;white-space:pre;overflow-x:auto;}
+.btn-copy {width:100%;margin-top:6px;background:#2563eb;color:#fff;}
+table {width:100%;border-collapse:collapse;margin-top:8px;}
+th,td {padding:5px 4px;text-align:left;border-bottom:1px solid #eee;font-size:11px;}
+th {background:#2563eb;color:#fff;}
+.status {padding:2px 4px;border-radius:8px;font-size:9px;color:#fff;}
+.out {background:#3b82f6;}
+.returned {background:#10b981;}
+.btn-sm {padding:3px 5px;font-size:9px;border:none;border-radius:2px;cursor:pointer;margin:0 1px;}
+.btn-edit {background:#f59e0b;color:#fff;}
+.btn-del {background:#dc2626;color:#fff;}
+@media(max-width:480px){.form-row,.btn-group,.search-filter{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>📤📥 Tool Out & Return Log</h2>
+
+<div class="form-row">
+<div class="form-group">
+<label>Serial *</label>
+<input type="text" id="serial" placeholder="000093">
+</div>
+<div class="form-group">
+<label>Tool Name</label>
+<input type="text" id="toolName" placeholder="Fan">
+</div>
+</div>
+
+<div class="form-row">
+<div class="form-group">
+<label>Issued To *</label>
+<input type="text" id="person" placeholder="Name">
+</div>
+<div class="form-group">
+<label>Location</label>
+<input type="text" id="location" placeholder="Area">
+</div>
+</div>
+
+<div class="form-row">
+<div class="form-group">
+<label>Condition</label>
+<select id="conditionOut">
+<option value="Good">Good</option>
+<option value="Minor Defect">Minor Defect</option>
+<option value="Damaged">Damaged</option>
+</select>
+</div>
+<div class="form-group">
+<label>Status</label>
+<select id="status">
+<option value="Out">Out</option>
+<option value="Returned">Returned</option>
+</select>
+</div>
+</div>
+
+<div class="form-group">
+<label>Remarks</label>
+<textarea id="remarks" placeholder="Notes"></textarea>
+</div>
+
+<div class="btn-group">
+<button class="btn btn-out" onclick="markToolOut()">📤 Out</button>
+<button class="btn btn-return" onclick="markToolReturn()">📥 Return</button>
+<button class="btn btn-report" onclick="generateReport()">📄 Report</button>
+</div>
+<button class="btn btn-reset" onclick="clearForm()">🔄 Reset</button>
+
+<div class="report-container" id="reportArea">
+<h4 style="font-size:11px;margin-bottom:4px;">Compact Report</h4>
+<label style="font-size:10px;">Checker:</label>
+<input type="text" id="checkerName" class="checker-input" placeholder="Name">
+<textarea id="reportText" readonly></textarea>
+<button class="btn btn-copy" onclick="copyReport()">📋 Copy</button>
+</div>
+
+<div class="search-filter">
+<div class="form-group">
+<label>Search</label>
+<input type="text" id="searchInput" placeholder="Serial/Name/Person" onkeyup="displayRecords()">
+</div>
+<div class="form-group">
+<label>Filter</label>
+<select id="filterStatus" onchange="displayRecords()">
+<option value="All">All</option>
+<option value="Out">Out</option>
+<option value="Returned">Returned</option>
+</select>
+</div>
+</div>
+
+<table>
+<thead>
+<tr><th>S/N</th><th>Name</th><th>Person</th><th>Status</th><th>Date</th><th>Act</th></tr>
+</thead>
+<tbody id="logTable"></tbody>
+</table>
+</div>
+
+<script>
+let logs = JSON.parse(localStorage.getItem("toolOutReturnLogs")) || [];
+let editIndex = -1;
+
+const masterTools = [
+    {serial:"000093",name:"Fan"},{serial:"000057",name:"Label"},{serial:"000080",name:"Nail gun"},
+    {serial:"000051",name:"Safety gear"},{serial:"000077",name:"Battery crimper"},{serial:"000045",name:"Rubber hammer"},
+    {serial:"000040",name:"Bolt cutter"},{serial:"000059",name:"Sealant gun"},{serial:"000099",name:"Heat gun"},
+    {serial:"000094",name:"Sds wire drill"},{serial:"000066",name:"Grinder"},{serial:"000002",name:"Wireless drill"},
+    {serial:"000004",name:"Impact driver"},{serial:"000096",name:"Wireless drill"},{serial:"000097",name:"Grinder"}
+];
+
+document.getElementById("serial").addEventListener("blur",function(){
+    let s=this.value.trim();let m=masterTools.find(t=>t.serial===s);if(m)document.getElementById("toolName").value=m.name;
+});
+
+function getDT(){
+    let d=new Date();return{date:d.toLocaleDateString('en-GB'),time:d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:true}).toLowerCase()};
+}
+
+function saveLog(st){
+    let s=document.getElementById("serial").value.trim();let n=document.getElementById("toolName").value.trim();
+    let p=document.getElementById("person").value.trim();let l=document.getElementById("location").value.trim();
+    let c=document.getElementById("conditionOut").value;let r=document.getElementById("remarks").value.trim();
+    let dt=getDT();if(!s||!n||!p){alert("Fill Serial, Name & Person");return;}
+    let entry={serial:s,toolName:n,person:p,location:l,status:st,condition:c,date:dt.date,time:dt.time,remarks:r};
+    editIndex===-1?logs.unshift(entry):logs[editIndex]=entry;
+    localStorage.setItem("toolOutReturnLogs",JSON.stringify(logs));clearForm();displayRecords();alert("✅ Saved");
+}
+
+function markToolOut(){saveLog("Out");}
+function markToolReturn(){saveLog("Returned");}
+
+function editLog(i){
+    let l=logs[i];document.getElementById("serial").value=l.serial;document.getElementById("toolName").value=l.toolName;
+    document.getElementById("person").value=l.person;document.getElementById("location").value=l.location||"";
+    document.getElementById("conditionOut").value=l.condition||"Good";document.getElementById("status").value=l.status;
+    document.getElementById("remarks").value=l.remarks||"";editIndex=i;window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function deleteLog(i){if(confirm("Delete?")){logs.splice(i,1);localStorage.setItem("toolOutReturnLogs",JSON.stringify(logs));displayRecords();}}
+
+function clearForm(){
+    document.getElementById("serial").value="";document.getElementById("toolName").value="";document.getElementById("person").value="";
+    document.getElementById("location").value="";document.getElementById("conditionOut").value="Good";document.getElementById("status").value="Out";
+    document.getElementById("remarks").value="";editIndex=-1;
+}
+
+function displayRecords(){
+    let q=document.getElementById("searchInput").value.toLowerCase();let f=document.getElementById("filterStatus").value;let h="";
+    logs.forEach((l,i)=>{
+        if(f!=="All"&&l.status!==f)return;
+        if(l.serial.toLowerCase().includes(q)||l.toolName.toLowerCase().includes(q)||l.person.toLowerCase().includes(q)){
+            h+=`<tr>
+                <td>${l.serial}</td><td>${l.toolName}</td><td>${l.person}</td>
+                <td><span class="status ${l.status.toLowerCase()}">${l.status}</span></td>
+                <td>${l.date}</td>
+                <td><button class="btn-sm btn-edit" onclick="editLog(${i})">E</button><button class="btn-sm btn-del" onclick="deleteLog(${i})">D</button></td>
+            </tr>`;
+        }
+    });
+    document.getElementById("logTable").innerHTML=h||`<tr><td colspan="6" style="text-align:center;color:#666;">No records</td></tr>`;
+}
+
+// ✅ FULLY COMPACT REPORT
+function generateReport(){
+    let dt=getDT();let f=document.getElementById("filterStatus").value;let chk=document.getElementById("checkerName").value.trim()||"__________";
+    let list=f==="All"?logs:logs.filter(l=>l.status===f);let out=logs.filter(l=>l.status==="Out").length;let ret=logs.filter(l=>l.status==="Returned").length;
+
+    let rep=`==========================\n`;
+    rep+=`TOOL OUT/RETURN LOG\n`;
+    rep+=`==========================\n`;
+    rep+=`Date:${dt.date} Time:${dt.time}\n`;
+    rep+=`Filter:${f} | Out:${out} Ret:${ret}\n`;
+    rep+=`Checker:${chk}\n`;
+    rep+=`--------------------------\n`;
+    rep+=`S/N|NAME|PERSON|STAT|REMARKS\n`;
+    rep+=`--------------------------\n`;
+
+    if(!list.length){rep+=`No records\n`;}
+    else{
+        list.forEach(l=>{
+            let s=l.serial.padEnd(6).substring(0,6);
+            let n=l.toolName.padEnd(6).substring(0,6);
+            let p=l.person.padEnd(7).substring(0,7);
+            let st=l.status==="Out"?"OUT":"RET";
+            let r=(l.remarks||"-").substring(0,12);
+            rep+=`${s}|${n}|${p}|${st}|${r}\n`;
+        });
+    }
+    rep+=`==========================\n`;
+
+    document.getElementById("reportText").value=rep;
+    document.getElementById("reportArea").style.display="block";
+    document.getElementById("reportArea").scrollIntoView({behavior:"smooth"});
+}
+
+function copyReport(){
+    let b=document.getElementById("reportText");b.select();b.setSelectionRange(0,99999);document.execCommand("copy");alert("✅ Copied");
+}
+
+displayRecords();
+</script>
+</body>
+</html>
